@@ -1,0 +1,887 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  STUDENT
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+enum ApplicationStatus {
+  DRAFT
+  OCR_FAILED
+  IDENTITY_FAILED
+  PENDING_ID_REVIEW
+  PENDING_EMAIL_OTP
+  ACTIVATED
+  REJECTED
+  EXPIRED
+}
+
+enum IdentityStatus {
+  NOT_CHECKED
+  MATCHED
+  MISMATCH
+  UNREADABLE
+}
+
+enum VerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ListingType {
+  SALE
+  RENT
+}
+
+enum ListingStatus {
+  DRAFT
+  ACTIVE
+  RESERVED
+  SOLD
+  UNAVAILABLE
+  REMOVED
+}
+
+enum ItemCondition {
+  NEW
+  LIKE_NEW
+  GOOD
+  FAIR
+}
+
+enum PricingUnit {
+  DAY
+  WEEK
+  MONTH
+  CUSTOM
+}
+
+enum OfferStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  COUNTERED
+  WITHDRAWN
+  EXPIRED
+}
+
+enum PurchaseStatus {
+  PENDING
+  ACCEPTED
+  MEETUP_SCHEDULED
+  AWAITING_HANDOVER
+  COMPLETED
+  CANCELLED
+  DISPUTED
+  EXPIRED
+}
+
+enum RentalStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELLED
+  ACTIVE
+  COMPLETED
+  OVERDUE
+}
+
+enum MeetupStatus {
+  PROPOSED
+  ACCEPTED
+  REJECTED
+  RESCHEDULED
+  CONFIRMED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+}
+
+enum MessageKind {
+  TEXT
+  IMAGE
+  OFFER
+  SYSTEM
+}
+
+enum ReportStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+enum ReportTarget {
+  LISTING
+  USER
+  MESSAGE
+  TRANSACTION
+}
+
+enum OtpPurpose {
+  COLLEGE_EMAIL
+  HANDOVER
+  PASSWORD_RESET
+}
+
+enum VerificationAction {
+  SUBMITTED
+  OCR_UPDATED
+  IDENTITY_FAILED
+  ADMIN_APPROVED
+  ADMIN_REJECTED
+  OTP_SENT
+  OTP_VERIFIED
+  ACCOUNT_ACTIVATED
+  RESUBMITTED
+  SUSPENDED
+}
+
+enum NotificationType {
+  VERIFICATION
+  MESSAGE
+  OFFER
+  PURCHASE
+  RENTAL
+  MEETUP
+  TRANSACTION
+  RECEIPT
+  LISTING
+  ANNOUNCEMENT
+  REPORT
+}
+
+model User {
+  id              String     @id @default(cuid())
+  email           String     @unique
+  passwordHash    String
+  firstName       String
+  lastName        String
+  role            Role       @default(STUDENT)
+  status          UserStatus @default(PENDING)
+  emailVerifiedAt DateTime?
+  collegeId       String?
+  college         College?   @relation(fields: [collegeId], references: [id])
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  lastLoginAt     DateTime?
+
+  sessions        Session[]
+  student         StudentVerification?
+  applications    RegistrationApplication[]
+  otps            EmailOtp[]
+  listings        Listing[]                  @relation("ListingSeller")
+  favorites       Favorite[]
+  participations  ConversationParticipant[]
+  messages        Message[]
+  offersMade      Offer[]                    @relation("OfferBuyer")
+  offersReceived  Offer[]                    @relation("OfferSeller")
+  purchases       Purchase[]                 @relation("PurchaseBuyer")
+  sales           Purchase[]                 @relation("PurchaseSeller")
+  rentals         Rental[]                   @relation("RentalRenter")
+  rentalsOwned    Rental[]                   @relation("RentalOwner")
+  reviewsWritten  Review[]                   @relation("ReviewAuthor")
+  reviewsReceived Review[]                   @relation("ReviewSubject")
+  confirmations   TransactionConfirmation[]
+  meetups         Meetup[]                   @relation("MeetupProposer")
+  notifications   Notification[]
+  reportsFiled    Report[]                   @relation("ReportReporter")
+  reportsHandled  Report[]                   @relation("ReportHandler")
+  auditLogs       AdminAuditLog[]
+  approvedIds     StudentVerification[]      @relation("VerificationApprover")
+  decidedApps     RegistrationApplication[]  @relation("ApplicationDecider")
+  blocksMade      UserBlock[]                @relation("Blocker")
+  blocksReceived  UserBlock[]                @relation("Blocked")
+  bundles         Bundle[]
+  phones          UserPhone[]
+  wishes          Wish[]
+  fraudFlags      FraudFlag[]                @relation("FraudFlagUser")
+  fraudReviews    FraudFlag[]                @relation("FraudFlagReviewer")
+
+  @@index([status, role])
+  @@index([collegeId])
+}
+
+model Session {
+  id         String   @id @default(cuid())
+  tokenHash  String   @unique
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+  expiresAt  DateTime
+  lastSeenAt DateTime @default(now())
+  ip         String?
+  userAgent  String?
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model College {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  code      String   @unique
+  city      String   @default("Pune")
+  campus    String   @default("LAVALE")
+  aliases   String[] @default([])
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  domains    CollegeEmailDomain[]
+  fieldMaps  CollegeIdFieldMap[]
+  locations  CampusLocation[]
+  users      User[]
+  students   StudentVerification[]
+  listings   Listing[]
+  applications RegistrationApplication[]
+}
+
+model CollegeEmailDomain {
+  id        String  @id @default(cuid())
+  domain    String  @unique
+  collegeId String
+  college   College @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  isActive  Boolean @default(true)
+}
+
+model CollegeIdFieldMap {
+  id            String   @id @default(cuid())
+  collegeId     String
+  college       College  @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  field         String
+  labelPatterns String[] @default([])
+  required      Boolean  @default(true)
+
+  @@unique([collegeId, field])
+}
+
+model CampusLocation {
+  id        String   @id @default(cuid())
+  collegeId String?
+  college   College? @relation(fields: [collegeId], references: [id])
+  campus    String   @default("LAVALE")
+  name      String
+  notes     String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  meetups Meetup[]
+
+  @@unique([name, campus])
+}
+
+model RegistrationApplication {
+  id             String            @id @default(cuid())
+  reference      String            @unique
+  fullName       String
+  email          String
+  passwordHash   String
+  collegeId      String
+  college        College           @relation(fields: [collegeId], references: [id])
+  branchId       String?
+  branch         Branch?           @relation(fields: [branchId], references: [id])
+  studentNumber  String
+  course         String
+  academicYear   String?
+  year           Int?
+  semester       Int?
+  gender         String?
+  age            Int?
+  phone          String?
+  termsAccepted  Boolean           @default(false)
+  idCardPath     String
+  idCardMime     String
+  idCardSize     Int
+  status         ApplicationStatus @default(DRAFT)
+  identityStatus IdentityStatus    @default(NOT_CHECKED)
+  ocrText        String?
+  ocrConfidence  Float?
+  failureCode    String?
+  failureDetail  Json?
+  submittedAt    DateTime          @default(now())
+  decidedAt      DateTime?
+  decidedById    String?
+  decidedBy      User?             @relation("ApplicationDecider", fields: [decidedById], references: [id])
+  userId         String?           @unique
+  user           User?             @relation(fields: [userId], references: [id])
+
+  fields  VerificationFieldResult[]
+  history VerificationHistory[]
+
+  @@index([status, submittedAt])
+  @@index([email])
+  @@unique([collegeId, studentNumber])
+}
+
+model VerificationFieldResult {
+  id            String                  @id @default(cuid())
+  applicationId String
+  application   RegistrationApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  field         String
+  enteredValue  String
+  extractedValue String?
+  matched       Boolean
+  note          String?
+
+  @@unique([applicationId, field])
+}
+
+model VerificationHistory {
+  id            String                   @id @default(cuid())
+  applicationId String?
+  application   RegistrationApplication? @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  userId        String?
+  action        VerificationAction
+  actorId       String?
+  reason        String?
+  createdAt     DateTime                 @default(now())
+
+  @@index([applicationId, createdAt])
+}
+
+model StudentVerification {
+  id            String             @id @default(cuid())
+  userId        String             @unique
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collegeId     String
+  college       College            @relation(fields: [collegeId], references: [id])
+  branchId      String?
+  branch        Branch?            @relation(fields: [branchId], references: [id])
+  studentNumber String
+  course        String
+  academicYear  String?
+  year          Int?
+  semester      Int?
+  gender        String?
+  age           Int?
+  status        VerificationStatus @default(PENDING)
+  idCardPath    String
+  approvedById  String?
+  approvedBy    User?              @relation("VerificationApprover", fields: [approvedById], references: [id])
+  approvedAt    DateTime?
+  rejectionNote String?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  @@unique([collegeId, studentNumber])
+}
+
+model Branch {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  collegeId String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  listings Listing[]
+  subjects Subject[]
+  applications RegistrationApplication[]
+  verifications StudentVerification[]
+}
+
+model Subject {
+  id        String  @id @default(cuid())
+  code      String  @unique
+  name      String
+  branchId  String?
+  branch    Branch? @relation(fields: [branchId], references: [id])
+  semester  Int?
+  isActive  Boolean @default(true)
+  createdAt DateTime @default(now())
+
+  listings Listing[]
+
+  @@index([branchId, semester, isActive])
+}
+
+model Category {
+  id        String        @id @default(cuid())
+  name      String        @unique
+  slug      String        @unique
+  sortOrder Int           @default(0)
+  isActive  Boolean       @default(true)
+  createdAt DateTime      @default(now())
+  subcategories Subcategory[]
+  listings  Listing[]
+}
+
+model Subcategory {
+  id         String   @id @default(cuid())
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  name       String
+  slug       String
+  isActive   Boolean  @default(true)
+
+  listings Listing[]
+
+  @@unique([categoryId, slug])
+}
+
+model Listing {
+  id                 String         @id @default(cuid())
+  sellerId           String
+  seller             User           @relation("ListingSeller", fields: [sellerId], references: [id])
+  collegeId          String
+  college            College        @relation(fields: [collegeId], references: [id])
+  categoryId         String
+  category           Category       @relation(fields: [categoryId], references: [id])
+  subcategoryId      String?
+  subcategory        Subcategory?   @relation(fields: [subcategoryId], references: [id])
+  branchId           String?
+  branch             Branch?        @relation(fields: [branchId], references: [id])
+  subjectId          String?
+  subject            Subject?       @relation(fields: [subjectId], references: [id])
+  title              String
+  description        String
+  type               ListingType
+  condition          ItemCondition
+  brand              String?
+  edition            String?
+  targetSemester     Int?
+  pricePaise         Int
+  originalPricePaise Int?
+  rentPricePaise     Int?
+  pricingUnit        PricingUnit?
+  minDuration        Int?
+  maxDuration        Int?
+  availableFrom      DateTime?
+  campus             String         @default("LAVALE")
+  meetupInstructions String?
+  status             ListingStatus  @default(ACTIVE)
+  views              Int            @default(0)
+  soldAt             DateTime?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  images        ListingImage[]
+  favorites     Favorite[]
+  conversations Conversation[]
+  offers        Offer[]
+  purchases     Purchase[]
+  rentals       Rental[]
+  bundleItems   BundleItem[]
+
+  @@index([status, type, createdAt])
+  @@index([collegeId, status])
+  @@index([categoryId, status])
+  @@index([sellerId, status])
+  @@index([pricePaise])
+  @@index([title])
+}
+
+model ListingImage {
+  id        String  @id @default(cuid())
+  listingId String
+  listing   Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  path      String
+  sortOrder Int     @default(0)
+  width     Int?
+  height    Int?
+
+  @@index([listingId, sortOrder])
+}
+
+model Favorite {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listingId String
+  listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, listingId])
+  @@index([listingId])
+}
+
+model Conversation {
+  id        String   @id @default(cuid())
+  pairKey   String   @unique
+  listingId String?
+  listing   Listing? @relation(fields: [listingId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  participants ConversationParticipant[]
+  messages     Message[]
+  offers       Offer[]
+
+  @@index([updatedAt])
+}
+
+model ConversationParticipant {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastReadAt     DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User         @relation(fields: [senderId], references: [id])
+  kind           MessageKind  @default(TEXT)
+  body           String
+  imagePath      String?
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+model Offer {
+  id             String       @id @default(cuid())
+  listingId      String
+  listing        Listing      @relation(fields: [listingId], references: [id])
+  conversationId String?
+  conversation   Conversation? @relation(fields: [conversationId], references: [id])
+  buyerId        String
+  buyer          User         @relation("OfferBuyer", fields: [buyerId], references: [id])
+  sellerId       String
+  seller         User         @relation("OfferSeller", fields: [sellerId], references: [id])
+  amountPaise    Int
+  note           String?
+  status         OfferStatus  @default(PENDING)
+  parentId       String?
+  expiresAt      DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([listingId, createdAt])
+  @@index([sellerId, status])
+  @@index([buyerId, status])
+}
+
+model Purchase {
+  id               String         @id @default(cuid())
+  listingId        String
+  listing          Listing        @relation(fields: [listingId], references: [id])
+  buyerId          String
+  buyer            User           @relation("PurchaseBuyer", fields: [buyerId], references: [id])
+  sellerId         String
+  seller           User           @relation("PurchaseSeller", fields: [sellerId], references: [id])
+  agreedPricePaise Int
+  paymentMethod    PaymentMethod?
+  status           PurchaseStatus @default(PENDING)
+  requestType      String         @default("BUY")
+  bundleId         String?
+  offeredListingId String?
+  offeredPricePaise Int?
+  counterPricePaise Int?
+  counterAccepted  Boolean        @default(false)
+  message          String?
+  meetupLocation   String?
+  meetupAt         DateTime?
+  expiresAt        DateTime?
+  decidedAt        DateTime?
+  snapshot         Json
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  acceptedAt       DateTime?
+  completedAt      DateTime?
+  cancelledAt      DateTime?
+  cancelReason     String?
+
+  otp           TransactionOtp?
+  receipt       TransactionReceipt?
+  review        Review?
+  confirmations TransactionConfirmation[]
+  meetups       Meetup[]
+
+  @@index([buyerId, status, createdAt])
+  @@index([sellerId, status, createdAt])
+  @@index([listingId, status])
+}
+
+model Rental {
+  id         String       @id @default(cuid())
+  listingId  String
+  listing    Listing      @relation(fields: [listingId], references: [id])
+  renterId   String
+  renter     User         @relation("RentalRenter", fields: [renterId], references: [id])
+  ownerId    String
+  owner      User         @relation("RentalOwner", fields: [ownerId], references: [id])
+  startDate  DateTime
+  endDate    DateTime
+  rentPaise  Int
+  status     RentalStatus @default(PENDING)
+  note       String?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+  acceptedAt DateTime?
+  handoverAt DateTime?
+  returnedAt DateTime?
+  cancelReason String?
+  damageNote String?
+
+  meetups Meetup[]
+  receipt TransactionReceipt?
+
+  @@index([renterId, status])
+  @@index([ownerId, status])
+  @@index([listingId, status, startDate, endDate])
+}
+
+model Meetup {
+  id              String       @id @default(cuid())
+  purchaseId      String?
+  purchase        Purchase?    @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  rentalId        String?
+  rental          Rental?      @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+  proposedById    String
+  proposedBy      User         @relation("MeetupProposer", fields: [proposedById], references: [id])
+  locationId      String?
+  location        CampusLocation? @relation(fields: [locationId], references: [id])
+  customLocation  String?
+  scheduledAt     DateTime
+  note            String?
+  status          MeetupStatus @default(PROPOSED)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([purchaseId])
+  @@index([rentalId])
+}
+
+model TransactionConfirmation {
+  id               String   @id @default(cuid())
+  purchaseId       String
+  purchase         Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  userId           String
+  user             User     @relation(fields: [userId], references: [id])
+  isBuyer          Boolean
+  paymentAttested  Boolean  @default(false)
+  handoverAttested Boolean  @default(false)
+  confirmedAt      DateTime @default(now())
+
+  @@unique([purchaseId, userId])
+}
+
+model TransactionOtp {
+  id          String   @id @default(cuid())
+  purchaseId  String   @unique
+  purchase    Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  codeHash    String
+  expiresAt   DateTime
+  attempts    Int      @default(0)
+  maxAttempts Int      @default(5)
+  usedAt      DateTime?
+  createdAt   DateTime @default(now())
+
+  failedAttempts OtpAttempt[]
+}
+
+model OtpAttempt {
+  id        String         @id @default(cuid())
+  otpId     String
+  otp       TransactionOtp @relation(fields: [otpId], references: [id], onDelete: Cascade)
+  userId    String?
+  success   Boolean
+  createdAt DateTime       @default(now())
+
+  @@index([otpId, createdAt])
+}
+
+model TransactionReceipt {
+  id          String   @id @default(cuid())
+  purchaseId  String?  @unique
+  purchase    Purchase? @relation(fields: [purchaseId], references: [id])
+  rentalId    String?  @unique
+  rental      Rental?  @relation(fields: [rentalId], references: [id])
+  receiptNo   String   @unique
+  pdfPath     String
+  snapshot    Json
+  generatedAt DateTime @default(now())
+}
+
+model Review {
+  id         String   @id @default(cuid())
+  purchaseId String   @unique
+  purchase   Purchase @relation(fields: [purchaseId], references: [id])
+  authorId   String
+  author     User     @relation("ReviewAuthor", fields: [authorId], references: [id])
+  subjectId  String
+  subject    User     @relation("ReviewSubject", fields: [subjectId], references: [id])
+  rating     Int
+  comment    String?
+  createdAt  DateTime @default(now())
+
+  @@index([subjectId, createdAt])
+}
+
+model Report {
+  id           String       @id @default(cuid())
+  reporterId   String
+  reporter     User         @relation("ReportReporter", fields: [reporterId], references: [id])
+  targetType   ReportTarget
+  targetId     String
+  reason       String
+  details      String?
+  status       ReportStatus @default(OPEN)
+  handledById  String?
+  handledBy    User?        @relation("ReportHandler", fields: [handledById], references: [id])
+  resolution   String?
+  createdAt    DateTime     @default(now())
+  resolvedAt   DateTime?
+
+  @@index([status, createdAt])
+  @@index([targetType, targetId])
+}
+
+model FraudFlag {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation("FraudFlagUser", fields: [userId], references: [id], onDelete: Cascade)
+  reason       String
+  status       String   @default("OPEN")
+  note         String?
+  raisedAt     DateTime @default(now())
+  reviewedById String?
+  reviewedBy   User?    @relation("FraudFlagReviewer", fields: [reviewedById], references: [id])
+  reviewedAt   DateTime?
+
+  @@unique([userId, reason])
+  @@index([status, raisedAt])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  seq       Int              @unique @default(autoincrement())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  body      String
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, readAt, createdAt])
+}
+
+model AdminAuditLog {
+  id         String   @id @default(cuid())
+  actorId    String
+  actor      User     @relation(fields: [actorId], references: [id])
+  action     String
+  entityType String
+  entityId   String
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
+}
+
+model PlatformSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model EmailOtp {
+  id            String               @id @default(cuid())
+  email         String
+  applicationId String?
+  userId        String?
+  user          User?                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose       OtpPurpose
+  codeHash      String
+  expiresAt     DateTime
+  attempts      Int                  @default(0)
+  maxAttempts   Int                  @default(5)
+  usedAt        DateTime?
+  lastSentAt    DateTime             @default(now())
+  createdAt     DateTime             @default(now())
+
+  @@index([email, purpose, createdAt])
+  @@index([userId, purpose])
+}
+
+model UserBlock {
+  id        String   @id @default(cuid())
+  blockerId String
+  blocker   User     @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedId String
+  blocked   User     @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([blockerId, blockedId])
+}
+
+model UserPhone {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  number    String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, number])
+}
+
+model Wish {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  keyword       String
+  maxPricePaise Int?
+  categoryId    String?
+  subjectId     String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  @@index([userId, isActive])
+}
+
+model Bundle {
+  id              String      @id @default(cuid())
+  sellerId        String
+  seller          User        @relation(fields: [sellerId], references: [id])
+  collegeId       String?
+  name            String
+  discountPercent Int         @default(40)
+  status          String      @default("AVAILABLE")
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  items BundleItem[]
+
+  @@index([sellerId, status])
+}
+
+model BundleItem {
+  id        String  @id @default(cuid())
+  bundleId  String
+  bundle    Bundle  @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+  listingId String
+  listing   Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@unique([bundleId, listingId])
+}
