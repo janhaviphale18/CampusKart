@@ -1,472 +1,300 @@
-﻿# CampusKart - MERN Edition
+﻿# CampusKart — Verified Student Marketplace
 
-CampusKart is a campus student marketplace: students buy, sell, exchange and rent
-pre-owned textbooks, notes, calculators, cycles, hostel furniture and lab gear.
-This folder is a complete React + Node.js/Express + MongoDB implementation of the
-existing CampusKart product.
+CampusKart is a multi-college marketplace where **verified students** buy, sell, swap and rent pre-owned campus essentials. Every account is verified against a college ID card, and every transaction is completed in person (cash or UPI) using a one-time handover code.
 
-The original project at `D:\Documents\Projects\Java & DBMS CampusKart` was treated
-as **read-only**. It contains the vanilla HTML/CSS/JavaScript frontend, the
-product artwork and the full MySQL schema (`database/campuskart.sql`). It does
-**not** contain Java backend source (the only backend artifact is
-`backend/Java Lab Manual.pdf`), so the Node API was reimplemented from the
-frontend behaviour, the SQL schema, the triggers/procedures and the seeded data.
-No file in the source directory was modified, moved or deleted.
+> CampusKart never holds payments, deposits or escrow. Money changes hands directly between students.
 
-| Layer | Original source | This project |
-| --- | --- | --- |
-| UI | HTML + CSS + vanilla JavaScript | React 19 + Vite 8; same `style.css`, same images, same screens |
-| API | Browser mock API + MySQL schema | Node.js + Express 5; 67 action endpoints and a 67-route REST v1 surface |
-| Database | MySQL 8 (`campuskart`) | MongoDB 8 / Atlas (`campuskart`) |
-| Auth | 8-hour session | 8-hour HttpOnly `ck_session` cookie; scrypt password hashes |
-| Uploads | `multipart/form-data` | `multer` with MIME, extension and size checks |
-| Test data | 181 MySQL rows | 181 documents in `database/seed.json` |
-| Delivery | - | Postman collections, 148-check HTTP suite, Jenkinsfile, Render blueprints, isolated Tomcat demo |
+---
 
-## 1. Quick start (local)
+## Table of Contents
 
-### Requirements
+- [Features](#features)
+- [Tech Stack](#tech-stack)
+- [Project Structure](#project-structure)
+- [Getting Started](#getting-started)
+- [Environment Variables](#environment-variables)
+- [Available Scripts](#available-scripts)
+- [How It Works](#how-it-works)
+- [Admin Capabilities](#admin-capabilities)
+- [Data Model](#data-model)
+- [Security](#security)
+- [Testing](#testing)
+- [Known Limitations](#known-limitations)
+- [License](#license)
 
-- Node.js 20.19+ or 22.12+ (tested with Node 24.13.1)
-- MongoDB 6+ running locally, or a MongoDB Atlas connection string
-- Python 3 + `requests` only for the HTTP end-to-end suite
-- Maven + Tomcat 9 only for the optional `tomcat-demo`
+---
 
-### Install, seed and run
+## Features
 
-```powershell
-cd D:\Documents\Projects\CampusKart
+**For students**
+- ID-verified registration with local OCR and strict field matching
+- List items with 3–5 photos; buy at asking price, make an offer, or propose a swap
+- Counter-offers with a bounded price range
+- Secure in-person handover using a 6-digit, single-use, 30-minute code
+- Auto-generated PDF receipts for sales, bundles and rentals
+- Bundles of 2+ items with a configurable discount (default 40%)
+- Deposit-free rentals with date-window booking and overlap protection
+- Semester kit: cheapest listings for every subject in your branch and semester
+- Wishlist, ratings and in-app notifications
 
-# 1. backend dependencies
-npm install --prefix backend
+**For admins**
+- Dashboard, ID verification review, reports and fraud flag management
+- User search and block/unblock, rental and bundle oversight
+- College, email-domain, campus meetup place and OCR field-map management
+- Branch/semester-scoped subject management and a full audit log
 
-# 2. optional local settings
-Copy-Item backend\.env.example backend\.env
+---
 
-# 3. create validation/indexes and load the 181 seed documents
-npm run db:init --prefix backend
-npm run seed --prefix backend
+## Tech Stack
 
-# 4. build the React frontend
-npm install --prefix frontend
-npm run build --prefix frontend
-
-# 5. start Express; it serves the API and the built frontend on one port
-npm start --prefix backend
-```
-
-Open <http://localhost:8080>. The health check is
-<http://localhost:8080/health> and the REST discovery document is
-<http://localhost:8080/api/v1>.
-
-### Development mode (hot reload)
-
-```powershell
-# terminal 1 - API
-cd D:\Documents\Projects\CampusKart\backend
-npm run dev
-
-# terminal 2 - Vite dev server with /campuskart and /uploads proxied to :8080
-cd D:\Documents\Projects\CampusKart\frontend
-npm run dev
-```
-
-Open <http://localhost:5173>. The Vite proxy is configured in
-`frontend/vite.config.js`, so the preserved client uses relative URLs in both
-development and production.
-
-### Demo accounts
-
-| Role | E-mail | Password |
-| --- | --- | --- |
-| Admin | `neha.kulkarni@college.edu.in` | `Nebula!23` |
-| Admin | `rohan.mehta@college.edu.in` | `Nebula!23` |
-| Student (verified) | `aarav.sharma@college.edu.in` | `pass1234` |
-| Student (verified) | `priya.singh@college.edu.in` | `pass1234` |
-| Student (verified) | `sneha.patil@college.edu.in` | `pass1234` |
-| Student (verified) | `vivek.desai@college.edu.in` | `pass1234` |
-| Student (verified) | `karan.joshi@college.edu.in` | `pass1234` |
-| Student (verified) | `ishita.kulkarni@college.edu.in` | `pass1234` |
-
-Passwords are stored as scrypt hashes, never as plain text.
-
-## 2. Project structure
-
-```text
-CampusKart/
-  backend/
-    server.js                 Express app, action route, static SPA, health
-    rest.js                   Conventional REST v1 adapter over the same services
-    config.js  db.js          Environment, MongoDB connection, counters
-    api/                      Action controllers: auth, catalog, requests,
-                              bundles, rentals, admin, account
-    views.js  rules.js        Query/view shapes and trigger/procedure rules
-    idcard.js  mail.js        ID-card checks and optional SMTP notifications
-    sessions.js  resp.js      Session store and response helpers
-    src/
-      config/                 Config and connection entry points
-      routes/                 Route registry
-      controllers/            Thin controller re-exports
-      services/               Views, rules and ID-card services
-      models/                 Collection metadata and validation registry
-      middleware/             Auth, request and response middleware
-      validators/             Server-side validation rules
-      events/                 EventEmitter audit bus
-      email/                  E-mail service entry point
-      jobs/                   Hourly request-expiry job
-      templates/              Plain-text e-mail templates
-      tests/                  Node test-runner unit suite
-    examples/
-      native-http-server.js   Native `http` + `url` coursework demo
-      url-demo.js             URL/URLSearchParams demonstration
-    tests/e2e.py              148-check HTTP end-to-end suite
-    uploads/                  Runtime item photos and ID cards (gitignored)
-  frontend/
-    src/
-      App.jsx  main.jsx       React root + React Router
-      pages/                  CampusKart page wrapper
-      components/             Layout containers and error boundary
-      context/                React auth context
-      hooks/                  Legacy renderer lifecycle hook
-      services/               Action and REST client services
-      validation/             Browser-side validation
-      utils/                  Formatting helpers
-      tests/                  Vitest unit tests
-      legacy/                 Preserved app.js, api.js and renderer
-    public/                   Original style.css, images and icons
-  database/
-    seed.json                 Exported source rows (181 documents)
-    schemas/                  Collection catalogue and $jsonSchema validators
-    indexes/indexes.js        Shared index definitions
-    seed/seed.js              Convenience seed entry point
-    migrations/               Collection/validation and image-path migrations
-    aggregations/             Reporting and analytics pipelines
-    queries/examples.js       Read/write query examples
-    transactions/             Replica-set transaction demo and sale notes
-    tests/verify.js           43 count and relationship checks
-    backups/                  Local dump folder (contents gitignored)
-  postman/
-    CampusKart.postman_collection.json       All 67 UI action operations
-    CampusKart-REST.postman_collection.json  REST v1 examples
-  tomcat-demo/                Isolated Java servlet WAR (no Node dependency)
-  Jenkinsfile                 CI pipeline
-  render.yaml                 Combined one-service deployment
-  render.backend.yaml         Separate API service (optional)
-  render.frontend.yaml        Separate static frontend (optional)
-```
-
-## 3. Frontend
-
-The visible UI is intentionally identical to the source. The original
-`app.js`, `api.js`, `style.css` and images were copied into
-`frontend/src/legacy` / `frontend/public` and are mounted by React. React owns
-the page shell, routing, error boundary, auth context and lifecycle; the
-preserved renderer owns the 30+ screens, markup and interactions.
-
-- **React 19 + Vite 8** with `react-router-dom`.
-- **React Router** owns the top-level URL. Deep links such as `/browse` are
-  translated to the original hash route (`#/browse`), so the Render SPA fallback
-  and old bookmarks still work.
-- **Hooks/context**: `useLegacyApp` starts the renderer once; `AuthProvider`
-  mirrors the 8-hour session into React and listens for `ck-auth` events.
-- **Services**: `services/api.js` exports the action client and a `rest()` helper
-  for the conventional API.
-- **No redesign**: the original CSS classes, labels, empty states, validation
-  messages, rupees formatting and product artwork are preserved.
-- **Real data only**: the browser mock in `api.js` is disabled (`USE_MOCK=false`);
-  every screen calls the Express API. Uploaded files are sent as
-  `multipart/form-data`.
-- **Separate deployment support**: `VITE_API_BASE` and `VITE_UPLOAD_BASE` let the
-  same build talk to an API on another origin. They are empty in the combined
-  deployment.
-
-Frontend tests cover the extracted validation and formatting helpers:
-
-```powershell
-npm test --prefix frontend
-```
-
-## 4. Backend
-
-The NODE server keeps the original operation contract
-`POST /campuskart/api/<name>` because that is what the preserved screens call.
-It also exposes a conventional REST surface at `/api/v1` with GET, POST, PATCH
-and DELETE methods, status codes and resource URLs. Both surfaces call the same
-controllers and business rules, so there is no duplicate logic.
-
-- **Routes**: action route in `server.js`; REST adapter in `rest.js`.
-- **Controllers/services**: `api/` modules with shared `views.js` and `rules.js`.
-- **Models**: `src/models/index.js` registers every collection, business key and
-  JSON Schema validator.
-- **Middleware**: `src/middleware/` exposes auth guards, request parsing and
-  response helpers; `server.js` also configures CORS, JSON limits, multer and
-  static serving.
-- **Validators**: `src/validators/` mirrors the server-side SQL CHECK rules.
-- **Events**: `src/events/` uses Node `EventEmitter` for audit events after
-  listing, sale, rental, verification and moderation changes.
-- **Jobs**: `src/jobs/expiry.js` runs the request-expiry sweep hourly.
-- **E-mail**: `backend/mail.js` uses an EventEmitter queue and Nodemailer. SMTP is
-  optional; if `SMTP_HOST` is empty the API behaves exactly the same and no mail
-  is sent.
-- **Files**: item photos and ID cards are validated (JPG/PNG/WebP, 3 MB limit)
-  and stored under `backend/uploads`; the folder is gitignored.
-
-### Action API (67 operations)
-
-All operations are listed in `postman/CampusKart.postman_collection.json`,
-grouped as: Authentication (10), Catalogue (18), Requests and bills (8),
-Bundles (5), Rentals (10), Admin (14), My account (2).
-
-Representative operations:
-
-| Area | Operations |
+| Layer | Technology |
 | --- | --- |
-| Auth/profile | `meta`, `settings`, `login`, `register`, `logout`, `profile`, `updateProfile`, `addPhone`, `removePhone`, `changePassword` |
-| Catalogue/selling | `home`, `listItems`, `getItem`, `fairPrice`, `createItem`, `updateItem`, `withdrawItem`, `myItems`, `sellerCard`, `semesterKit`, `clearoutPreview`, `clearoutApply`, `wishlist`, `addWish`, `removeWish`, `notifications`, `report` |
-| Requests/bills | `sendRequest`, `myRequests`, `incomingRequests`, `decideRequest`, `respondCounter`, `cancelRequest`, `markSold`, `rate`, `bill` |
-| Bundles | `listBundles`, `getBundle`, `createBundle`, `myBundles`, `withdrawBundle` |
-| Rentals | `listRentals`, `getRental`, `createRental`, `withdrawRental`, `requestRental`, `myRentals`, `decideRental`, `cancelBooking`, `handoverRental`, `returnRental` |
-| Admin | `adminOverview`, `adminUsers`, `adminVerifications`, `verifyStudent`, `adminReports`, `resolveReport`, `setActive`, `setSettings`, `fraudFlags`, `reviewFlag`, `activityLog`, `adminOversight`, `adminRemoveRental`, `adminRemoveBundle` |
-| Account | `accountImpact`, `deleteAccount` |
+| App | Next.js 16.4 (App Router), React 19, TypeScript 7 |
+| API | Single dispatcher: `POST /api/action/:name` (same-origin guarded) |
+| Database | PostgreSQL 16 + Prisma 7.10 (`@prisma/adapter-pg`) |
+| Auth | DB-backed sessions, HttpOnly `ck_session` cookie, scrypt password hashes |
+| ID verification | Tesseract.js OCR + strict field matching + admin review |
+| Email | Nodemailer (SMTP); JSON-line `storage/mail.log` fallback when SMTP is unset |
+| Uploads | `sharp` validation and normalisation, HMAC-signed private file URLs |
+| Receipts | PDFKit, stored privately and served via signed URLs |
+| Testing | Vitest (unit), Playwright (E2E) |
 
-### REST API v1
+Roles: `STUDENT`, `ADMIN`, `SUPER_ADMIN` (has every admin capability).
 
-The REST adapter is documented at `GET /api/v1`. Examples:
+---
 
-```http
-GET    /api/v1/items?q=dbms&max_price=400&sort=price_asc
-GET    /api/v1/items/I101
-GET    /api/v1/sellers/U103
-POST   /api/v1/auth/login
-GET    /api/v1/users/me
-POST   /api/v1/requests
-GET    /api/v1/requests/incoming
-POST   /api/v1/requests/:request_id/complete
-GET    /api/v1/rentals
-POST   /api/v1/rentals/:rental_item_id/bookings
-GET    /api/v1/admin/overview
-PATCH  /api/v1/admin/students/:user_id/verification
-DELETE /api/v1/account
+## Project Structure
+
+```
+src/
+├── app/
+│   ├── page.tsx                      # React shell that mounts the UI
+│   ├── [...path]/page.tsx            # Hash-route catch-all (same shell)
+│   └── api/
+│       ├── action/[name]/route.ts    # Action dispatcher (JSON or multipart)
+│       └── files/[...path]/route.ts  # Public files + signed private files
+├── ui/
+│   ├── app.js                        # UI renderer (hash router, screens)
+│   └── api.js                        # Browser client (session, forms, JSON)
+├── server/
+│   ├── actions/                      # auth, catalog, trade, rentals, admin
+│   ├── services/                     # verification, activation, receipts
+│   └── views.ts                      # Response serializers
+└── lib/                              # db, auth, crypto, storage, ocr, mail, otp, ...
+prisma/
+├── schema.prisma                     # Data model (source of truth)
+├── migrations/                       # Applied SQL migrations
+└── seed.mjs                          # Colleges, categories, branches, settings, admin
+docs/
+└── ui-api-contract.md                # Action names and response shapes used by the UI
 ```
 
-Import `postman/CampusKart-REST.postman_collection.json` and run the requests in
-order; the login request stores the session cookie and later requests reuse it.
+Every UI screen calls one named action. The dispatcher accepts JSON or `multipart/form-data`, resolves the handler and returns the response shape the UI expects (see `docs/ui-api-contract.md`).
 
-## 5. Database design
+---
 
-MongoDB is the system of record. The collection names and business keys keep the
-original SQL names (`U_ID`, `I_ID`, `Req_ID`, ...) so reports, seed exports and
-the UI retain the same meaning. The data layer uses the official MongoDB
-Node.js driver (no ODM); `backend/src/models` is the model registry and
-`database/schemas/validators.js` provides native `$jsonSchema` validation.
+## Getting Started
 
-### Collections and relationships
+### Prerequisites
 
-- **Accounts**: `users`, `student`, `admin`, `user_phone`.
-- **Reference data**: `institute`, `branch`, `category`, `subject`, `taught_in`.
-- **Catalogue**: `item`, `academic_item`, `general_item`, `item_image`,
-  `item_status_log`, `bundle`, `price_history`.
-- **Transactions**: `buy_request`, `rating`, `bill`, `report`, `resolves`.
-- **Rentals**: `rental_item`, `rental_image`, `rental_booking`.
-- **Discovery/moderation**: `wishlist`, `wish_match`, `item_recommendation`,
-  `fraud_flag`, `reviews_flag`, `admin_activity`, `site_setting`, `notice`.
-- **Infrastructure**: `counters` issues human-readable ids atomically
-  (`U104`, `I112`, `RQ110`, `CK-2026-0005`).
+- Node.js 20.19+ (22 and 24 also work)
+- PostgreSQL 16 (local or hosted)
+- No external API keys are required
 
-Relationships use references to the business keys, with indexes for every list
-and detail screen. Small independent settings and counters stay separate;
-images and status history stay in their own collections so item documents remain
-small and auditable. This is a relationship-aware document model, not a blind
-one-collection-per-table copy: the API uses `$lookup`, `$group`, `$facet` and
-projection pipelines where a report needs joined data.
+### 1. Clone and install
 
-### Validation, indexes and migrations
-
-```powershell
-npm run db:init --prefix backend     # collections + $jsonSchema + 33 indexes
-npm run db:verify --prefix backend   # 43 count/relationship checks
+```bash
+git clone https://github.com/<your-username>/CampusKart.git
+cd CampusKart
+npm install
 ```
 
-- `database/schemas/validators.js` contains `$jsonSchema` rules for users,
-  students, items, requests, rentals, bookings, bills, ratings, reports and
-  wishlists. They are applied with `validationLevel: "moderate"` and
-  `validationAction: "error"`, so old documents stay readable while new writes
-  must be valid.
-- `database/indexes/indexes.js` defines 33 indexes, including unique e-mail and
-  PRN indexes, status/date indexes, and foreign-key indexes.
-- `database/migrations/001-init.js` creates missing collections and applies
-  validation/indexes idempotently.
-- `database/migrations/002-image-paths.js` points seeded image rows at the real
-  artwork in `frontend/public/images/products`.
-- `database/seed/seed.js` reloads `database/seed.json` (181 documents) and rebuilds
-  counters. The seed is destructive by design; never point it at production.
+### 2. Configure environment
 
-### Aggregations and queries
-
-```powershell
-node database/aggregations/category-stats.js
-node database/aggregations/seller-stats.js
-node database/aggregations/monthly-sales.js
-node database/aggregations/rental-stats.js
-node database/aggregations/admin-summary.js
-node database/queries/examples.js
-node database/transactions/transaction-demo.js
+```bash
+cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env
 ```
 
-The aggregation scripts demonstrate `$group`, `$lookup`, `$unwind`, `$project`,
-`$dateDiff`, `$facet`-style operational counts and calculated fields.
+Set at minimum:
 
-### MongoDB Atlas
-
-1. Create a free Atlas cluster and a database user.
-2. Add your IP address (or a restricted demo range) under **Network Access**.
-3. Copy the driver connection string into `backend/.env` as `MONGODB_URI`.
-4. Run `npm run db:init` and `npm run seed` once, or restore a dump.
-5. Set `MONGODB_DB=campuskart` (or your chosen database name).
-
-### Replication, transactions and storage
-
-The local demo uses a standalone `mongod`; standalone servers do not support
-multi-document transactions. Critical sale/rental steps therefore use ordered,
-idempotent single-document updates guarded by status checks, and the hourly sweep
-re-runs expiry. On Atlas (a replica set), the same services can wrap a sale in a
-transaction; `withTransaction` is the recommended extension point.
-`database/transactions/transaction-demo.js` runs a real abort/rollback test on a
-replica set and prints `SKIPPED` on a standalone server. Atlas also provides
-replication, point-in-time backups and encrypted storage at rest.
-Uploaded files live on local/ephemeral disk in the free Render setup; for
-production, use S3-compatible object storage or a persistent Render disk.
-
-## 6. Security
-
-- scrypt password hashing with per-user salts; no plain-text passwords.
-- 8-hour HttpOnly `ck_session` cookie; `SameSite=Lax`; `Secure` in production.
-- Role guards (`STUDENT`, `ADMIN`) and verification guards on every protected
-  operation; the browser never decides authorization.
-- Server-side validation for e-mail domains, PRN, phone, password, semester,
-  prices, conditions, request transitions and ownership.
-- `multer` file type/extension/size checks; generated random filenames; ID cards
-  are not exposed in public listing responses.
-- Helmet-style headers, `x-powered-by` disabled, JSON body limit, CORS allow-list
-  via `CORS_ORIGINS`, and generic 500 errors so internals are not leaked.
-- Admin-only moderation, verification, fraud and activity-log endpoints.
-- Source maps are disabled in the production build.
-
-## 7. Tests and verification
-
-Run everything locally:
-
-```powershell
-npm test --prefix frontend
-npm test --prefix backend
-npm run db:init --prefix backend
-npm run seed --prefix backend
-npm run db:verify --prefix backend
-npm run build --prefix frontend
-python -m pip install requests
-python backend/tests/e2e.py http://localhost:8080
+```dotenv
+DATABASE_URL="postgresql://USER:PASSWORD@127.0.0.1:5432/campuskart?schema=public"
+SESSION_SECRET="<32+ random characters>"
 ```
 
-### Verified on 22 October 2026
+Optionally set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` to create the first `SUPER_ADMIN` during seeding.
 
-| Check | Result | Evidence |
-| --- | --- | --- |
-| Frontend production build | **PASS** | `vite build`, 33 modules, `frontend/dist` produced |
-| Frontend unit tests | **PASS** | 10/10 Vitest tests |
-| Backend unit tests | **PASS** | 8/8 Node test-runner tests |
-| Database schema + indexes | **PASS** | 33 indexes, 10 validated collections |
-| Seed + relationship verification | **PASS** | 181 documents, 43/43 checks |
-| HTTP end-to-end suite | **PASS** | 148/148 checks against a scratch database |
-| Browser workflow smoke test | **PASS** | home, login, browse, item detail, admin dashboard; product images load |
-| Native HTTP/URL demos | **PASS** | `/health` and `/echo` on port 8090 |
-| Tomcat WAR build | **PASS** | `mvn clean package` produced `campuskart-demo.war` |
-| Tomcat runtime | **NOT TESTED** | no `CATALINA_HOME`/Tomcat installation on this machine |
-| Render/Atlas deployment | **NOT TESTED** | local MongoDB only; credentials not available |
-| SMTP delivery | **NOT TESTED** | `SMTP_HOST` intentionally empty |
-| MySQL task (`CampusKart_Complete.sql`) | **PASS** (separate task) | executed end-to-end earlier; 13 tables, 5 triggers, 8 functions, 9 procedures, 3 views |
+### 3. Set up the database
 
-The e2e suite uses a separate database (`campuskart_e2e`) so the demo data is not
-mutated. It covers registration with an ID-card upload, login/guards, catalogue,
-wishlist, a full sale (accept, handover pass, bill, rating), bundles, offers and
-counters, cancellations, rentals, reports, admin tools and account deletion.
-
-## 8. Deployment
-
-### Combined Render service (recommended)
-
-`render.yaml` builds the frontend and starts Express as one web service:
-
-- health check: `/health`
-- persistent API and SPA on one origin
-- set `MONGODB_URI` in the Render dashboard (never commit it)
-- optional SMTP variables
-
-### Separate Render services (optional)
-
-- `render.backend.yaml`: API service with `CORS_ORIGINS`
-- `render.frontend.yaml`: static site with `VITE_API_BASE` and
-  `VITE_UPLOAD_BASE`
-- Set `VITE_API_BASE=https://<api>.onrender.com/campuskart` and
-  `VITE_UPLOAD_BASE=https://<api>.onrender.com`
-- Set `CORS_ORIGINS=https://<web>.onrender.com` on the API
-
-### Jenkins
-
-`Jenkinsfile` has stages for checkout, backend install/syntax/unit tests,
-frontend install/unit tests, schema + indexes, seed, relationship verification,
-frontend build, health/REST smoke check, 148-check e2e, and artifact archiving.
-It expects a `node-22` tool, Python 3 + `requests`, and a
-`campuskart-mongodb-uri` credential. It never seeds the demo database.
-
-### Tomcat demo
-
-`tomcat-demo/` is a separate WAR with a `HelloServlet` and no dependency on Node
-or MongoDB:
-
-```powershell
-cd tomcat-demo
-mvn clean package
-# copy target/campuskart-demo.war to %CATALINA_HOME%\webapps\
-# open http://localhost:8080/campuskart-demo/health
+```bash
+npx prisma migrate deploy
+npx prisma generate
+npm run db:seed
 ```
 
-### Native HTTP and URL demos
+Seeding is idempotent and creates:
 
-```powershell
-npm run demo:http --prefix backend
-node backend/examples/url-demo.js
+- 14 Lavale colleges: SIT, SIBM, SIMC, SIDTM, SSBF, SSBS, SSVAP, SSCA, SSSS, SCON, SIHS, SSODL, SMCW, SCRI
+- 10 categories, 6 branches and platform settings
+- The first super admin (from `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`)
+
+> **Not seeded by design:** college email domains and academic subjects. Add a domain only after the college confirms it (**Admin → Colleges**), and add real branch/semester subjects under **Admin → Colleges → Academic subjects**. Until subjects are added, the semester kit shows that none are set up.
+
+### 4. Run
+
+```bash
+npm run dev       # http://localhost:3000
 ```
 
-`examples/native-http-server.js` uses only `http` and `url`; it serves `/health`
-and `/echo` on port 8090.
+Production:
 
-## 9. Known limitations
+```bash
+npm run build
+npm start
+```
 
-- The source project has no Java backend source. The Node API is an independent
-  reimplementation, not a line-by-line port.
-- The preserved renderer remains vanilla JavaScript inside React. This is a
-  deliberate fidelity choice: rewriting 30+ screens would risk changing the UI.
-  New React pages can use `services/rest()`, `AuthContext` and the component
-  folders without touching the legacy screens.
-- ID-card OCR runs in the browser through the preserved renderer; the server
-  stores the uploaded card privately and an admin can review pending accounts.
-- The free Render filesystem is ephemeral; use object storage for durable
-  uploads in production.
-- Atlas/Render/SMTP were not executed in this environment; their configuration is
-  committed but not claimed as passing.
+---
 
-## 10. Source preservation
+## Environment Variables
 
-The following source files were used as the behavioural reference and were never
-modified:
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string |
+| `SESSION_SECRET` | Signs sessions and file URLs (32+ characters) |
+| `APP_URL` | Public base URL |
+| `STORAGE_DIR` | Upload/receipt root (default `./storage`) |
+| `OCR_LANG`, `OCR_MIN_CONFIDENCE`, `OCR_TIMEOUT_MS` | Tesseract behaviour |
+| `OTP_TTL_MINUTES`, `OTP_MAX_ATTEMPTS`, `OTP_RESEND_SECONDS` | Activation OTP settings |
+| `HANDOVER_OTP_TTL_MINUTES`, `HANDOVER_OTP_MAX_ATTEMPTS` | Handover code settings |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Real email delivery |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | First super admin |
+| `SUPABASE_*`, `CLOUDINARY_*` | Reserved for deployment parity; not required |
 
-- `frontend/app.js` - routes, markup, events and validation messages
-- `frontend/api.js` - mock handlers, seed data and business rules
-- `frontend/style.css` - complete visual system
-- `frontend/images/products/` - product artwork
-- `database/campuskart.sql` - schema, constraints, triggers, procedures and seed
-- `backend/Java Lab Manual.pdf` - the only backend artifact present
+Never commit `.env` or `storage/`; both are git-ignored.
 
-The destination is self-contained: `database/seed.json` and
-`frontend/public/` are committed, so the app does not read from the source
-directory at runtime.
+---
+
+## Available Scripts
+
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start the Next.js dev server |
+| `npm run build` | Create a production build |
+| `npm start` | Serve the production build |
+| `npm run typecheck` | Type-check with `tsc --noEmit` |
+| `npm test` | Run Vitest unit tests |
+| `npm run test:e2e` | Run Playwright E2E tests |
+| `npm run test:e2e:install` | Install Playwright browsers |
+| `npm run db:deploy` | Apply migrations (`prisma migrate deploy`) |
+| `npm run db:generate` | Generate the Prisma client |
+| `npm run db:seed` | Run the idempotent seed |
+| `npm run db:studio` | Open Prisma Studio |
+
+---
+
+## How It Works
+
+### Student verification
+
+1. **Register** with name, college, PRN/college ID, email, password and an ID card photo.
+2. **OCR** (Tesseract.js) reads the card; the image is checked for blur and fields are compared one by one.
+3. **Exact match** is required for `fullName`, `studentNumber` and `college` (plus any extra fields mapped per college). A mismatch hard-fails the application.
+4. **Admin review** of the ID card is mandatory. Approval triggers a 6-digit email activation code.
+5. **Activate** with the OTP. Students cannot log in before activation.
+
+Pending registrations can be tracked at `#/verify` using the registered email.
+
+**Where OTP mail goes:** with `SMTP_*` configured, Nodemailer sends real email. Without SMTP, each message is appended to `storage/mail.log` as a JSON line (`to`, `subject`, `text`, `sentAt`, `channel`). This is the local fallback; treat the log as a secret since it contains OTPs.
+
+### Trade flow (sales, offers, swaps)
+
+1. A verified seller lists an item with 3–5 photos and a price in rupees.
+2. A verified buyer sends a `BUY`, `OFFER` (with price) or `SWAP` (with their own item) request.
+3. The seller accepts, counters or rejects. Accepting requires a handover place and time.
+4. The buyer opens **Show 6-digit handover code** (hashed, valid for 30 minutes, single-use, attempt-limited).
+5. The seller enters the code and payment method (`CASH` or `UPI`) to complete the sale.
+6. A PDF receipt is generated for both parties at `#/bill/:id`.
+
+Bundles use the same request, handover-code and receipt pipeline.
+
+### Rental flow
+
+1. The owner lists a rental with a daily rate and maximum duration.
+2. The renter books a date window; overlapping confirmed bookings are rejected.
+3. The owner accepts or rejects, then marks the item **handed over** at pickup.
+4. The owner marks it **returned** (optional damage note) and a rental PDF receipt is generated for both parties.
+
+Rentals have no deposit by design (`deposit_amount` is always `null`).
+
+### Semester kit
+
+Built from the branch and semester on a verified profile. It lists active subjects, the cheapest active sale listing per subject, subjects covered only by an available bundle, and the total cost of the cheapest single item for each subject.
+
+---
+
+## Admin Capabilities
+
+- **Dashboard:** students, active listings, sales, value sold, pending ID checks, open reports and fraud flags
+- **Verifications:** approve or reject OCR-matched applications with field-by-field results
+- **Reports:** resolve or dismiss, optionally removing the reported listing
+- **Fraud flags:** automatic detection of 3+ open reports on a seller in 30 days, 5+ seller-declined requests by a buyer in 30 days, and prices above 1.5× the fair-price high band; clear with a note or block instantly
+- **Users:** search and block/unblock (blocking deletes live sessions)
+- **Oversight:** rental listings (with damage notes) and bundles, with removal
+- **Colleges:** colleges, official email domains, campus meetup places and OCR label mappings
+- **Subjects:** branch/semester-scoped subjects that power the semester kit
+- **Activity log** and platform settings
+
+---
+
+## Data Model
+
+`User` (roles, status) → `StudentVerification` / `RegistrationApplication` · `College` → `CollegeEmailDomain`, `CampusLocation`, `CollegeIdFieldMap` · `Subject` · `Listing` → `ListingImage` · `Bundle` / `BundleItem` · `Purchase` (+ `TransactionOtp`, `Review`, `TransactionReceipt`) · `Rental` (+ `TransactionReceipt`) · `Wish` · `Report` · `FraudFlag` · `Notification` · `Session` · `PlatformSetting` · `AdminAuditLog`
+
+Money is stored as integer paise; timestamps are UTC. The full schema is in [`prisma/schema.prisma`](prisma/schema.prisma).
+
+---
+
+## Security
+
+- **Passwords:** scrypt with per-user salt and timing-safe verification
+- **Sessions:** random 32-byte token (SHA-256 stored), 8-hour expiry, HttpOnly cookie
+- **Private files:** ID cards and receipts require a valid, expiring HMAC signature; only listing images are public
+- **API:** same-origin check on the dispatcher and per-action rate limits (registration, reports, OTP resend, handover codes)
+- **Admin:** role-gated actions, all written to `AdminAuditLog`
+- **Uploads:** MIME-checked, size-capped, dimension-checked and re-encoded
+- **OTPs:** activation and handover codes are HMAC-hashed; plaintext exists only in the email/log and the buyer's screen
+
+---
+
+## Testing
+
+```bash
+npm run typecheck
+npm test
+npm run test:e2e:install   # first time only
+npm run test:e2e
+```
+
+Last full run (2026-11-24, local PostgreSQL): typecheck 0 errors, Vitest 30 tests across 3 files passing, Playwright 5 tests passing, production build succeeded.
+
+End-to-end flows exercised manually and by test: registration → OCR → admin approval → OTP activation; listing, buy/offer/swap, handover code and PDF receipt; rentals; bundles; semester kit; fraud flags and blocking; admin and college management; and failure paths (identity mismatch, unreadable card, duplicate PRN, unauthorised admin access).
+
+---
+
+## Known Limitations
+
+- Not yet tested with real SMTP delivery, real institutional ID cards, or a hosted production PostgreSQL
+- Official college email domains must be confirmed and added by each college
+- OCR accuracy across the full range of real ID layouts and languages is unvalidated
+- Only Chromium is covered by E2E tests; no mobile, screen reader or cross-browser matrix yet
+- No load testing or concurrent-sale race-condition testing at scale
+- No payment gateway by design (payments happen in person)
+- The development database may contain sample data; use `npx prisma migrate reset` (destructive) before a clean demo
+
+---
+
+## License
+
+This project is licensed under the terms of the [LICENSE](LICENSE) file.
+
+The UI, artwork and product copy come from the original CampusKart project; the backend is a clean Next.js/Prisma reimplementation.
