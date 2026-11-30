@@ -1,30 +1,119 @@
+
+# ==========================================
 # Dependencies
+# ==========================================
 node_modules/
 
-# Build output
-frontend/dist/
-tomcat-demo/target/
 
-# Environment files and secrets
+# ==========================================
+# Build Output
+# ==========================================
+frontend/dist/
+backend/dist/
+tomcat-demo/target/
+dist/
+build/
+out/
+
+
+# ==========================================
+# Environment Files and Secrets
+# ==========================================
 .env
+.env.*
+!.env.example
+
 backend/.env
 frontend/.env
 *.local
 
-# Runtime uploads: student ID cards and item photos stay on the machine/disk.
-# The folder itself is kept so multer has somewhere to write.
+# Private keys and certificates
+*.pem
+*.key
+
+
+# ==========================================
+# Runtime Uploads
+# Student ID cards and item photos stay local
+# ==========================================
 backend/uploads/*
 !backend/uploads/.gitkeep
 
-# Logs, dumps and editor files
+
+# ==========================================
+# Storage and Runtime Data
+# ==========================================
+storage/
+.pgdata/
+
+
+# ==========================================
+# Database Backups
+# ==========================================
+database/backups/*
+!database/backups/.gitkeep
+
+
+# ==========================================
+# Logs and Debug Files
+# ==========================================
 backend/logs/
 *.log
 npm-debug.log*
-database/backups/*
-!database/backups/.gitkeep
-*.war
-.DS_Store
-Thumbs.db
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+
+# ==========================================
+# Next.js and Framework Cache
+# ==========================================
+.next/
+.vercel/
+.turbo/
+
+
+# ==========================================
+# TypeScript Build Cache
+# ==========================================
+tsconfig.tsbuildinfo
+*.tsbuildinfo
+
+
+# ==========================================
+# Testing and Coverage Output
+# ==========================================
+coverage/
+test-results/
+playwright-report/
+blob-report/
+
+
+# ==========================================
+# IDE and Editor Files
+# ==========================================
 .vscode/
 .idea/
-coverage/
+*.swp
+*.swo
+
+
+# ==========================================
+# Operating System Files
+# ==========================================
+.DS_Store
+Thumbs.db
+
+
+# ==========================================
+# Temporary Files
+# ==========================================
+*.tmp
+*.bak
+
+
+# ==========================================
+# Java Build Artifacts
+# ==========================================
+*.war
+*.class
